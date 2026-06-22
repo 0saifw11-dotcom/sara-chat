@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SARA SA3D Chat</title>
+    
+    <!-- مكاتب جوجل الرسمية لتشغيل الفايربيس -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    
+    <style>
+        html, body {
+            margin: 0; padding: 0; height: 100%;
+            background-color: #0d0d0d;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden; color: #ffffff;
+        }
+        .برواز-الشات-الذهبي {
+            display: flex; flex-direction: column; height: 100vh;
+            border: 2px solid #d4af37; box-sizing: border-box;
+        }
+        .رأس-الشات {
+            background: linear-gradient(135deg, #1a1a1a 0%, #000000 100%);
+            padding: 15px; text-align: center; border-bottom: 2px solid #d4af37;
+        }
+        .رأس-الشات h1 { color: #d4af37; margin: 0; font-size: 22px; font-weight: bold; }
+        
+        .منطقة-الرسائل {
+            flex: 1; padding: 15px; overflow-y: auto;
+            display: flex; flex-direction: column; gap: 10px; background-color: #0d0d0d;
+        }
+        .فقاعة-الرسالة { background: #1a1a1a; padding: 10px 15px; border-radius: 8px; border-right: 3px solid #d4af37; max-width: 80%; align-self: flex-start; }
+        .فقاعة-الرسالة .اسم-المستخدم { color: #d4af37; font-weight: bold; font-size: 13px; margin-bottom: 3px; }
+        .فقاعة-الرسالة .نص-الرسالة { color: #e0e0e0; font-size: 15px; word-break: break-word; }
+
+        .منطقة-الإدخال {
+            padding: 12px; background: #111111; border-top: 1px solid #222222;
+            display: flex; gap: 8px; align-items: center;
+        }
+        .شارة-الاسم-الثابت {
+            color: #d4af37; font-weight: bold; font-size: 14px;
+            background: #1a1a1a; padding: 10px 15px; border-radius: 5px;
+            border: 1px solid #d4af37; max-width: 30%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        #خانة-الرسالة { flex: 1; background: #222222; border: 1px solid #d4af37; padding: 12px; color: #ffffff; border-radius: 5px; outline: none; font-size: 15px; }
+        .منطقة-الإدخال button { background: #d4af37; border: none; padding: 12px 25px; color: #000000; font-weight: bold; border-radius: 5px; cursor: pointer; font-size: 15px; }
+
+        /* غطاء النافذة المنبثقة للـموبايل والكمبيوتر */
+        .غطاء-النافذة {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.95); display: flex; justify-content: center; align-items: center; z-index: 9999;
+        }
+        .صندوق-النافذة {
+            background: #141414; border: 2px solid #d4af37; padding: 30px; border-radius: 12px;
+            text-align: center; width: 85%; max-width: 360px; box-shadow: 0 0 25px rgba(212, 175, 55, 0.4);
+        }
+        .صندوق-النافذة h2 { color: #d4af37; margin-top: 0; font-size: 20px; }
+        .صندوق-النافذة input {
+            width: 100%; padding: 12px; background: #222; border: 1px solid #d4af37;
+            color: #fff; border-radius: 5px; outline: none; font-size: 15px; text-align: center; box-sizing: border-box; margin-bottom: 20px;
+        }
+        .صندوق-النافذة button {
+            background: #d4af37; color: #000; font-weight: bold; border: none; padding: 12px; border-radius: 5px; cursor: pointer; width: 100%; font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- النافذة المنبثقة التي تظهر لمرة واحدة في العمر -->
+    <div id="نافذة-الاسم" class="غطاء-النافذة">
+        <div class="صندوق-النافذة">
+            <h2>✨ شات الدكتورة سارة سعد ✨</h2>
+            <p style="color: #aaa; font-size: 14px; margin-bottom: 20px;">برجاء كتابة اسمك الحقيقي (سيتم قفله طول العمر)</p>
+            <input type="text" id="مدخل-الاسم-المنبثق" placeholder="اكتب اسمك الثلاثي هنا...">
+            <button onclick="حفظ_الاسم_النهائي()">دخول الشات</button>
+        </div>
+    </div>
+
+    <div class="برواز-الشات-الذهبي">
+        <div class="رأس-الشات">
+            <h1>✨ SARA SA3D chat ✨</h1>
+        </div>
+
+        <div class="منطقة-الرسائل" id="صندوق-الرسايل"></div>
+
+        <div class="منطقة-الإدخال">
+            <div id="شارة-الاسم" class="شارة-الاسم-الثابت">تحقق...</div>
+            <input type="text" id="خانة-الرسالة" placeholder="اكتب رسالتك هنا...">
+            <button onclick="إرسال_الرسالة()">إرسال</button>
+        </div>
+    </div>
+
+    <script>
+        const إعدادات_جوجل = {
+            databaseURL: "https://sarachat-2815f-default-rtdb.firebaseio.com/"
+        };
+        
+        let الاسم_المسجل = "";
+
+        // أول ما يفتح على الاستضافة، بيشيك فوراً على ذاكرة المتصفح الحقيقية
+        window.onload = function() {
+            const اسم_محفوظ = localStorage.getItem("chat_real_username_forever");
+            if (اسم_محفوظ) {
+                الاسم_المسجل = اسم_محفوظ;
+                document.getElementById("نافذة-الاسم").style.display = "none"; // اخفاء النافذة تماماً للأبد
+                document.getElementById("شارة-الاسم").innerText = الاسم_المسجل;
+            } else {
+                document.getElementById("شارة-الاسم").innerText = "زائر";
+            }
+        };
+
+        // زر حفظ الاسم لمرة واحدة طول العمر
+        window.حفظ_الاسم_النهائي = function() {
+            const الاسم_المدخل = document.getElementById("مدخل-الاسم-المنبثق").value.trim();
+            if (الاسم_المدخل === "") {
+                alert("يجب كتابة اسمك أولاً لدخول غرفه الدردشة!");
+                return;
+            }
+            الاسم_المسجل = الاسم_المدخل;
+            localStorage.setItem("chat_real_username_forever", الاسم_المسجل); // حفظ في الذاكرة الحقيقية
+            document.getElementById("شارة-الاسم").innerText = الاسم_المسجل;
+            document.getElementById("نافذة-الاسم").style.display = "none";
+        };
+
+        if (typeof firebase !== 'undefined') {
+            firebase.initializeApp(إعدادات_جوجل);
+            const قاعدة_البيانات = firebase.database();
+
+            // استقبال الرسائل لايف وبسرعة فائقة
+            قاعدة_البيانات.ref('messages').limitToLast(50).on('child_added', (اللقطة) => {
+                const البيانات = اللقطة.val();
+                const كود_الرسالة = `<div class="فقاعة-الرسالة">
+                                    <div class="اسم-المستخدم">${البيانات.username}</div>
+                                    <div class="نص-الرسالة">${البيانات.text}</div>
+                                 </div>`;
+                const صندوق_الرسايل = document.getElementById('صندوق-الرسايل');
+                صندوق_الرسايل.innerHTML += كود_الرسالة;
+                صندوق_الرسايل.scrollTop = صندوق_الرسايل.scrollHeight;
+            });
+
+            // إرسال الرسالة بالاسم المثبت
+            window.إرسال_الرسالة = function() {
+                const خانة_الرسالة = document.getElementById('خانة-الرسالة');
+                const النص = خانة_الرسالة.value.trim();
+
+                if (الاسم_المسجل === "") {
+                    document.getElementById("نافذة-الاسم").style.display = "flex";
+                    return;
+                }
+
+                if (النص !== "") {
+                    قاعدة_البيانات.ref('messages').push({
+                        username: الاسم_المسجل,
+                        text: النص
+                    });
+                    خانة_الرسالة.value = "";
+                }
+            }
+        }
+
+        // تفعيل أزرار الـ Enter للراحة
+        document.getElementById("خانة-الرسالة").addEventListener("keyup", function(حدث) {
+            if (حدث.key === "Enter") { إرسال_الرسالة(); }
+        });
+        document.getElementById("مدخل-الاسم-المنبثق").addEventListener("keyup", function(حدث) {
+            if (حدث.key === "Enter") { حفظ_الاسم_النهائي(); }
+        });
+    </script>
+</body>
+</html>
